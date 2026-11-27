@@ -82,10 +82,14 @@ const Appointment = () => {
 
         currentDate.setMinutes(currentDate.getMinutes() + 30);
       }
-      slots.push(timeSlots);
+      if (timeSlots.length > 0) {
+        slots.push(timeSlots);
+      }
     }
 
     setDocSlots(slots);
+    setSlotIndex(0);
+    setSlotTime("");
   }, [docInfo]);
 
   useEffect(() => {
@@ -176,7 +180,10 @@ const Appointment = () => {
             {docSlots.length > 0 &&
               docSlots.map((item, index) => (
                 <div
-                  onClick={() => setSlotIndex(index)}
+                  onClick={() => {
+                    setSlotIndex(index);
+                    setSlotTime("");
+                  }}
                   className={`text-center py-6 min-w-16 rounded-full cursor-pointer ${slotIndex === index ? "bg-primary text-white" : "border border-gray-200"}`}
                   key={item[0]?.datetime?.toISOString() || index}
                 >
