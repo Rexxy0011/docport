@@ -59,9 +59,13 @@ const registerUser = async (req, res) => {
       password: hashedPassword,
     });
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-      expiresIn: TOKEN_TTL,
-    });
+    const token = jwt.sign(
+      { id: user._id, role: "user" },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: TOKEN_TTL,
+      }
+    );
 
     res.json({ success: true, token });
   } catch (error) {
@@ -94,9 +98,13 @@ const loginUser = async (req, res) => {
         .json({ success: false, message: "Invalid credentials" });
     }
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-      expiresIn: TOKEN_TTL,
-    });
+    const token = jwt.sign(
+      { id: user._id, role: "user" },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: TOKEN_TTL,
+      }
+    );
 
     res.json({ success: true, token });
   } catch (error) {
@@ -120,7 +128,8 @@ const getProfile = async (req, res) => {
 
 const updateProfile = async (req, res) => {
   try {
-    const { userId, name, phone, address, dob, gender } = req.body;
+    const userId = req.userId || req.body?.userId;
+    const { name, phone, address, dob, gender } = req.body;
     const imageFile = req.file;
 
     if (!name || !phone || !dob || !gender) {
@@ -348,7 +357,9 @@ const initiatePayment = async (req, res) => {
 
     const callbackUrl =
       process.env.PAYMENT_CALLBACK_URL ||
-      "https://docport-eta.vercel.app/payment-success";
+      (req.headers.origin
+        ? `${req.headers.origin}/payment-success`
+        : "https://docport-eta.vercel.app/payment-success");
 
     const response = await axios.post(
       "https://api.paystack.co/transaction/initialize",
