@@ -61,6 +61,13 @@ const addDoctor = async (req, res) => {
         .json({ success: false, message: "Invalid address format" });
     }
 
+    const existing = await doctorModel.findOne({ email });
+    if (existing) {
+      return res
+        .status(409)
+        .json({ success: false, message: "Doctor email already registered" });
+    }
+
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 

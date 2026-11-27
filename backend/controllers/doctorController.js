@@ -64,9 +64,13 @@ const loginDoctor = async (req, res) => {
         .json({ success: false, message: "Invalid credentials" });
     }
 
-    const token = jwt.sign({ id: doctor._id }, process.env.JWT_SECRET, {
-      expiresIn: TOKEN_TTL,
-    });
+    const token = jwt.sign(
+      { id: doctor._id, role: "doctor" },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: TOKEN_TTL,
+      }
+    );
 
     res.json({ success: true, token });
   } catch (error) {
@@ -123,6 +127,12 @@ const appointmentCancel = async (req, res) => {
     await AppointmentModel.findByIdAndUpdate(appointmentId, {
       cancelled: true,
     });
+
+    const { slotDate, slotTime } = appointmentData;
+    await doctorModel.findByIdAndUpdate(docId, {
+      $pull: { [`slots_booked.${slotDate}`]: slotTime },
+    });
+
     return res.json({ success: true, message: "Appointment cancelled" });
   } catch (error) {
     console.log(error);
@@ -138,7 +148,7 @@ const doctorDashboard = async (req, res) => {
     let earnings = 0;
 
     appointments.forEach((item) => {
-      if (item.isCompleted || item.payment) {
+      if (!item.cancelled && (item.isCompleted || item.payment)) {
         earnings += item.amount;
       }
     });
