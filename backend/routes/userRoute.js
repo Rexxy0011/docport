@@ -12,12 +12,12 @@ import {
 } from "../controllers/userController.js";
 import authUser from "../middleware/authUser.js";
 import upload from "../middleware/multer.js";
-import { authLimiter } from "../middleware/rateLimiters.js";
+import { createAuthLimiter } from "../middleware/rateLimiters.js";
 
 const userRouter = express.Router();
 
-userRouter.post("/register", authLimiter, registerUser);
-userRouter.post("/login", authLimiter, loginUser);
+userRouter.post("/register", createAuthLimiter(), registerUser);
+userRouter.post("/login", createAuthLimiter(), loginUser);
 userRouter.post("/get-profile", authUser, getProfile);
 userRouter.post("/book-appointment", authUser, bookAppointment);
 userRouter.get("/appointments", authUser, listAppointment);

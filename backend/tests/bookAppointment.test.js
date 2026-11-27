@@ -53,7 +53,10 @@ const seedUser = async () =>
     password: await bcrypt.hash("password1", 10),
   });
 
-const userToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET);
+const userToken = (id) =>
+  jwt.sign({ id, role: "user" }, process.env.JWT_SECRET);
+const doctorToken = (id) =>
+  jwt.sign({ id, role: "doctor" }, process.env.JWT_SECRET);
 
 describe("bookAppointment — race safety", () => {
   let app;
@@ -255,5 +258,94 @@ describe("expired online bookings — lazy sweep", () => {
 
     const released = await sweep();
     expect(released).toBe(0);
+  });
+});
+
+describe("regression fixes — profile, role isolation, doctor cancel & earnings", () => {
+  let app;
+  beforeEach(() => {
+    app = buildApp();
+  });
+
+  it("persists multipart /update-profile edits even when authUser runs before multer", async () => {
+    const user = await seedUser();
+    const res = await request(app)
+      .post("/api/user/update-profile")
+      .set("Authorization", `Bearer ${userToken(user._id)}`)
+      .field("name", "Updated Name")
+      .field("phone", "08012345678")
+      .field("dob", "1995-05-10")
+      .field("gender", "Male")
+      .field("address", JSON.stringify({ line1: "12 Main St", line2: "Lagos" }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const updated = await userModel.findById(user._id);
+    expect(updated.name).toBe("Updated Name");
+    expect(updated.phone).toBe("08012345678");
+  });
+
+  it("rejects a patient token on doctor endpoints", async () => {
+    const user = await seedUser();
+    const res = await request(app)
+      .get("/api/doctor/dashboard")
+      .set("Authorization", `Bearer ${userToken(user._id)}`);
+
+    expect(res.status).toBe(401);
+    expect(res.body.success).toBe(false);
+  });
+
+  it("releases slots_booked when a doctor cancels an appointment", async () => {
+    const user = await seedUser();
+    const doctor = await seedDoctor({
+      slots_booked: { "2030-1-1": ["10:00"] },
+    });
+    const appt = await appointmentModel.create({
+      userId: user._id,
+      docId: doctor._id,
+      userData: { name: user.name },
+      docData: { fees: 500 },
+      amount: 500,
+      slotDate: "2030-1-1",
+      slotTime: "10:00",
+      date: Date.now(),
+      paymentMethod: "cash",
+    });
+
+    const res = await request(app)
+      .post("/api/doctor/cancel-appointment")
+      .set("Authorization", `Bearer ${doctorToken(doctor._id)}`)
+      .send({ appointmentId: String(appt._id) });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+
+    const updatedDoc = await doctorModel.findById(doctor._id);
+    expect(updatedDoc.slots_booked["2030-1-1"]).not.toContain("10:00");
+  });
+
+  it("excludes cancelled paid appointments from doctor earnings", async () => {
+    const user = await seedUser();
+    const doctor = await seedDoctor({ fees: 500 });
+    await appointmentModel.create({
+      userId: user._id,
+      docId: doctor._id,
+      userData: { name: user.name },
+      docData: { fees: 500 },
+      amount: 500,
+      slotDate: "2030-1-1",
+      slotTime: "10:00",
+      date: Date.now(),
+      payment: true,
+      cancelled: true,
+    });
+
+    const res = await request(app)
+      .get("/api/doctor/dashboard")
+      .set("Authorization", `Bearer ${doctorToken(doctor._id)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.dashData.earnings).toBe(0);
   });
 });
