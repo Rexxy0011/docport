@@ -41,7 +41,9 @@ const addDoctor = async (req, res) => {
         .json({ success: false, message: "Missing details" });
     }
 
-    if (!validator.isEmail(email)) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!validator.isEmail(normalizedEmail)) {
       return res
         .status(400)
         .json({ success: false, message: "Please enter a valid email" });
@@ -61,7 +63,7 @@ const addDoctor = async (req, res) => {
         .json({ success: false, message: "Invalid address format" });
     }
 
-    const existing = await doctorModel.findOne({ email });
+    const existing = await doctorModel.findOne({ email: normalizedEmail });
     if (existing) {
       return res
         .status(409)
@@ -77,7 +79,7 @@ const addDoctor = async (req, res) => {
 
     await doctorModel.create({
       name,
-      email,
+      email: normalizedEmail,
       image: imageUpload.secure_url,
       password: hashedPassword,
       speciality,
@@ -101,7 +103,9 @@ const loginAdmin = async (req, res) => {
     const { email, password } = req.body;
 
     if (
-      email !== process.env.ADMIN_EMAIL ||
+      !email ||
+      email.trim().toLowerCase() !==
+        process.env.ADMIN_EMAIL?.trim().toLowerCase() ||
       password !== process.env.ADMIN_PASSWORD
     ) {
       return res

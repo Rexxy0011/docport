@@ -50,7 +50,8 @@ const loginDoctor = async (req, res) => {
         .json({ success: false, message: "Missing credentials" });
     }
 
-    const doctor = await doctorModel.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const doctor = await doctorModel.findOne({ email: normalizedEmail });
     if (!doctor) {
       return res
         .status(401)
