@@ -349,3 +349,81 @@ describe("regression fixes — profile, role isolation, doctor cancel & earnings
     expect(res.body.dashData.earnings).toBe(0);
   });
 });
+
+describe("forgot / reset password — 2-step 6-digit OTP flow", () => {
+  let app;
+  beforeEach(() => {
+    app = buildApp();
+  });
+
+  it("generates a 6-digit OTP, resets the password, and prevents OTP reuse", async () => {
+    const user = await seedUser();
+
+    const forgotRes = await request(app)
+      .post("/api/user/forgot-password")
+      .send({ email: user.email });
+
+    expect(forgotRes.status).toBe(200);
+    expect(forgotRes.body.success).toBe(true);
+    expect(forgotRes.body.devOtp).toMatch(/^\d{6}$/);
+
+    // Wrong OTP is rejected.
+    const badRes = await request(app)
+      .post("/api/user/reset-password")
+      .send({
+        email: user.email,
+        otp: "000000",
+        newPassword: "newpassword1",
+      });
+    expect(badRes.body.success).toBe(false);
+
+    // Valid OTP resets password and clears stored OTP.
+    const resetRes = await request(app)
+      .post("/api/user/reset-password")
+      .send({
+        email: user.email,
+        otp: forgotRes.body.devOtp,
+        newPassword: "newpassword1",
+      });
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.success).toBe(true);
+
+    // Login works with the new password.
+    const loginRes = await request(app)
+      .post("/api/user/login")
+      .send({ email: user.email, password: "newpassword1" });
+    expect(loginRes.body.success).toBe(true);
+
+    // Same OTP cannot be reused.
+    const reuseRes = await request(app)
+      .post("/api/user/reset-password")
+      .send({
+        email: user.email,
+        otp: forgotRes.body.devOtp,
+        newPassword: "anotherpassword",
+      });
+    expect(reuseRes.body.success).toBe(false);
+  });
+
+  it("rejects and clears an expired OTP", async () => {
+    const user = await seedUser();
+    user.resetOtp = await bcrypt.hash("123456", 10);
+    user.resetOtpExpireAt = Date.now() - 1000;
+    await user.save();
+
+    const res = await request(app)
+      .post("/api/user/reset-password")
+      .send({
+        email: user.email,
+        otp: "123456",
+        newPassword: "newpassword1",
+      });
+
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toMatch(/expired/i);
+
+    const refreshed = await userModel.findById(user._id);
+    expect(refreshed.resetOtp).toBe("");
+    expect(refreshed.resetOtpExpireAt).toBe(0);
+  });
+});

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import validator from "validator";
 import bcrypt from "bcrypt";
 import userModel from "../models/userModel.js";
@@ -117,7 +118,9 @@ const getProfile = async (req, res) => {
   try {
     const { userId } = req.body;
 
-    const userData = await userModel.findById(userId).select("-password");
+    const userData = await userModel
+      .findById(userId)
+      .select("-password -resetOtp -resetOtpExpireAt");
 
     res.json({ success: true, userData });
   } catch (error) {
@@ -213,7 +216,9 @@ const bookAppointment = async (req, res) => {
         .json({ success: false, message: "Slot not available" });
     }
 
-    const userData = await userModel.findById(userId).select("-password");
+    const userData = await userModel
+      .findById(userId)
+      .select("-password -resetOtp -resetOtpExpireAt");
     const docData = reserved.toObject();
     delete docData.slots_booked;
     delete docData.password;
@@ -461,6 +466,108 @@ const verifyPayment = async (req, res) => {
   }
 };
 
+// ======================== PASSWORD RESET (OTP) ========================
+
+const findUserByEmail = (email) => {
+  const escaped = email.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return userModel.findOne({ email: { $regex: `^${escaped}$`, $options: "i" } });
+};
+
+const sendResetOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Email is required" });
+    }
+
+    const user = await findUserByEmail(email);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "No account found with that email" });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    user.resetOtp = await bcrypt.hash(otp, 10);
+    user.resetOtpExpireAt = Date.now() + 10 * 60 * 1000;
+    await user.save();
+
+    // TODO: Send `otp` via Nodemailer / Resend in production
+    console.log(`[Password Reset OTP] ${user.email}: ${otp}`);
+
+    const response = {
+      success: true,
+      message: "Reset code generated (valid for 10 minutes)",
+    };
+    if (
+      process.env.NODE_ENV !== "production" ||
+      process.env.EXPOSE_DEV_OTP === "true"
+    ) {
+      response.devOtp = otp;
+    }
+    return res.json(response);
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
+const resetPassword = async (req, res) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+    if (!email || !otp || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Email, code, and new password are required",
+      });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 6 characters",
+      });
+    }
+
+    const user = await findUserByEmail(email);
+    if (!user || !user.resetOtp) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid or expired reset code" });
+    }
+
+    if (user.resetOtpExpireAt < Date.now()) {
+      user.resetOtp = "";
+      user.resetOtpExpireAt = 0;
+      await user.save();
+      return res
+        .status(400)
+        .json({ success: false, message: "Reset code has expired" });
+    }
+
+    const isValid = await bcrypt.compare(String(otp).trim(), user.resetOtp);
+    if (!isValid) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid reset code" });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    user.resetOtp = "";
+    user.resetOtpExpireAt = 0;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
 export {
   registerUser,
   loginUser,
@@ -471,4 +578,6 @@ export {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
+  sendResetOtp,
+  resetPassword,
 };

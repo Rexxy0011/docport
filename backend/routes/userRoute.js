@@ -9,6 +9,8 @@ import {
   cancelAppointment,
   initiatePayment,
   verifyPayment,
+  sendResetOtp,
+  resetPassword,
 } from "../controllers/userController.js";
 import authUser from "../middleware/authUser.js";
 import upload from "../middleware/multer.js";
@@ -18,6 +20,8 @@ const userRouter = express.Router();
 
 userRouter.post("/register", createAuthLimiter(), registerUser);
 userRouter.post("/login", createAuthLimiter(), loginUser);
+userRouter.post("/forgot-password", createAuthLimiter(), sendResetOtp);
+userRouter.post("/reset-password", createAuthLimiter(), resetPassword);
 userRouter.post("/get-profile", authUser, getProfile);
 userRouter.post("/book-appointment", authUser, bookAppointment);
 userRouter.get("/appointments", authUser, listAppointment);
