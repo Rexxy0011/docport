@@ -501,10 +501,7 @@ const sendResetOtp = async (req, res) => {
       success: true,
       message: "Reset code generated (valid for 10 minutes)",
     };
-    if (
-      process.env.NODE_ENV !== "production" ||
-      process.env.EXPOSE_DEV_OTP === "true"
-    ) {
+    if (process.env.DEMO_RESET_OTP !== "false") {
       response.devOtp = otp;
     }
     return res.json(response);
