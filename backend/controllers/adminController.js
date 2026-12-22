@@ -5,8 +5,12 @@ import doctorModel from "../models/doctorModel.js";
 import jwt from "jsonwebtoken";
 import appointmentModel from "../models/appointmentModel.js";
 import userModel from "../models/userModel.js";
+import adminModel from "../models/adminModel.js";
+import ensureDemoSeedData from "../utils/seedDemoData.js";
 
 const TOKEN_TTL = "7d";
+const DEMO_TOKEN_TTL = "2h";
+const DEMO_ADMIN_EMAIL = "demo-admin@docport.com";
 const GENERIC_ERROR = "Something went wrong";
 
 const addDoctor = async (req, res) => {
@@ -113,14 +117,99 @@ const loginAdmin = async (req, res) => {
         .json({ success: false, message: "Invalid credentials" });
     }
 
-    const token = jwt.sign({ role: "admin" }, process.env.JWT_SECRET, {
-      expiresIn: TOKEN_TTL,
+    const token = jwt.sign(
+      { role: "admin", isDemo: false },
+      process.env.JWT_SECRET,
+      {
+        expiresIn: TOKEN_TTL,
+      }
+    );
+    res.json({
+      success: true,
+      token,
+      admin: { role: "admin", isDemo: false },
     });
-    res.json({ success: true, token });
   } catch (error) {
     console.log(error);
     res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
+};
+
+const demoLoginAdmin = async (req, res) => {
+  try {
+    if (process.env.ENABLE_DEMO_ADMIN !== "true") {
+      return res.status(403).json({
+        success: false,
+        message: "Demo Admin mode is currently disabled",
+      });
+    }
+
+    const demoAdmin = await adminModel.findOneAndUpdate(
+      { email: DEMO_ADMIN_EMAIL },
+      {
+        $setOnInsert: {
+          name: "Demo Admin",
+          email: DEMO_ADMIN_EMAIL,
+          role: "admin",
+          isDemo: true,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    if (!demoAdmin || demoAdmin.isDemo !== true) {
+      return res.status(403).json({
+        success: false,
+        message: "Demo Admin account is unavailable",
+      });
+    }
+
+    // Populate clean, non-sensitive demo data only if the database is empty.
+    await ensureDemoSeedData();
+
+    const token = jwt.sign(
+      {
+        id: String(demoAdmin._id),
+        email: demoAdmin.email,
+        role: "admin",
+        isDemo: true,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: DEMO_TOKEN_TTL }
+    );
+
+    return res.json({
+      success: true,
+      token,
+      admin: {
+        id: String(demoAdmin._id),
+        name: demoAdmin.name,
+        email: demoAdmin.email,
+        role: "admin",
+        isDemo: true,
+      },
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
+const getAdminSession = async (req, res) => {
+  return res.json({
+    success: true,
+    admin: {
+      id: req.user?.id || null,
+      name: req.user?.name || "Admin",
+      email: req.user?.isDemo ? req.user?.email || DEMO_ADMIN_EMAIL : null,
+      role: "admin",
+      isDemo: req.user?.isDemo === true,
+    },
+  });
+};
+
+const logoutAdmin = async (req, res) => {
+  return res.json({ success: true, message: "Logged out" });
 };
 
 const allDoctors = async (req, res) => {
@@ -197,6 +286,9 @@ const adminDashboard = async (req, res) => {
 export {
   addDoctor,
   loginAdmin,
+  demoLoginAdmin,
+  getAdminSession,
+  logoutAdmin,
   allDoctors,
   AppointmentsAdmin,
   appointmentCancel,

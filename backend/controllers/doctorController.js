@@ -3,9 +3,15 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import AppointmentModel from "../models/appointmentModel.js";
 import sweepExpiredOnlineBookings from "../utils/sweepExpiredBookings.js";
+import ensureDemoSeedData from "../utils/seedDemoData.js";
 
 const TOKEN_TTL = "7d";
+const DEMO_TOKEN_TTL = "2h";
 const GENERIC_ERROR = "Something went wrong";
+
+const isDemoDoctorEnabled = () =>
+  process.env.ENABLE_DEMO_ADMIN === "true" ||
+  process.env.ENABLE_DEMO_DOCTOR === "true";
 
 const changeAvailability = async (req, res) => {
   try {
@@ -66,18 +72,115 @@ const loginDoctor = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: doctor._id, role: "doctor" },
+      { id: doctor._id, role: "doctor", isDemo: false },
       process.env.JWT_SECRET,
       {
         expiresIn: TOKEN_TTL,
       }
     );
 
-    res.json({ success: true, token });
+    res.json({
+      success: true,
+      token,
+      doctor: {
+        id: String(doctor._id),
+        name: doctor.name,
+        role: "doctor",
+        isDemo: false,
+      },
+    });
   } catch (error) {
     console.log(error);
     res.status(500).json({ success: false, message: GENERIC_ERROR });
   }
+};
+
+const demoLoginDoctor = async (req, res) => {
+  try {
+    if (!isDemoDoctorEnabled()) {
+      return res.status(403).json({
+        success: false,
+        message: "Demo Doctor mode is currently disabled",
+      });
+    }
+
+    // Seed clean non-sensitive demo data only if the database is empty.
+    await ensureDemoSeedData();
+
+    // Pick a doctor with existing appointments so the demo dashboard is rich,
+    // without creating a fake doctor that would appear on the public booking page.
+    let demoDoctor = null;
+    const topByAppointments = await AppointmentModel.aggregate([
+      { $group: { _id: "$docId", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 5 },
+    ]);
+
+    for (const entry of topByAppointments) {
+      if (!entry?._id) continue;
+      const candidate = await doctorModel
+        .findById(entry._id)
+        .select("-password");
+      if (candidate) {
+        demoDoctor = candidate;
+        break;
+      }
+    }
+
+    if (!demoDoctor) {
+      demoDoctor = await doctorModel
+        .findOne({})
+        .sort({ date: 1 })
+        .select("-password");
+    }
+
+    if (!demoDoctor) {
+      return res.status(404).json({
+        success: false,
+        message: "No doctor profile available for demo mode",
+      });
+    }
+
+    const token = jwt.sign(
+      {
+        id: String(demoDoctor._id),
+        role: "doctor",
+        isDemo: true,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: DEMO_TOKEN_TTL }
+    );
+
+    return res.json({
+      success: true,
+      token,
+      doctor: {
+        id: String(demoDoctor._id),
+        name: demoDoctor.name,
+        speciality: demoDoctor.speciality,
+        role: "doctor",
+        isDemo: true,
+      },
+    });
+  } catch (error) {
+    console.log(error);
+    return res.status(500).json({ success: false, message: GENERIC_ERROR });
+  }
+};
+
+const getDoctorSession = async (req, res) => {
+  return res.json({
+    success: true,
+    doctor: {
+      id: req.user?.id || null,
+      role: "doctor",
+      isDemo: req.user?.isDemo === true,
+    },
+  });
+};
+
+const logoutDoctor = async (req, res) => {
+  return res.json({ success: true, message: "Logged out" });
 };
 
 const appointmentsDoctor = async (req, res) => {
@@ -209,6 +312,9 @@ export {
   changeAvailability,
   doctorList,
   loginDoctor,
+  demoLoginDoctor,
+  getDoctorSession,
+  logoutDoctor,
   appointmentsDoctor,
   appointmentComplete,
   appointmentCancel,

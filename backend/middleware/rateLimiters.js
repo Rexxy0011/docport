@@ -15,4 +15,18 @@ export const createAuthLimiter = () =>
     },
   });
 
+// Dedicated limiter for the 1-click demo login endpoint.
+// Counts all requests (including successes) to prevent token-minting abuse.
+export const createDemoLoginLimiter = () =>
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: {
+      success: false,
+      message: "Too many demo login requests. Please try again later.",
+    },
+  });
+
 export const authLimiter = createAuthLimiter();
