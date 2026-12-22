@@ -1,48 +1,50 @@
 # DocPort
 
-DocPort is a full-stack medical appointment booking platform built for patients, doctors, and clinic administrators across three independently deployed applications (`frontend/`, `admin/`, and `backend/`).
+I built DocPort because booking a clinic visit shouldn't mean phone calls,
+double-booked slots, or messy spreadsheets. I wanted one place where patients
+can book and pay, doctors can manage their schedule, and admins can run the
+clinic.
 
-## Live Demo Access
+Live app: https://docport-eta.vercel.app  
+Admin & Doctor portal: https://docport-admin.vercel.app (click **Try Demo Admin (Read-Only)** or **Try Demo Doctor (Read-Only)** on the login page — no credentials needed)
 
-Recruiters and reviewers can explore both the **Admin** and **Doctor** portals safely with **zero credentials required**:
+<!-- Add screenshot or demo gif here -->
 
-1. Open the **Admin & Doctor Portal** login page (`https://docport-admin.vercel.app/` or local `admin/` dev server).
-2. Click **"Try Demo Admin (Read-Only)"** on the Admin login view, or switch to **Doctor Login** and click **"Try Demo Doctor (Read-Only)"**.
-3. Explore all dashboards, appointment lists, doctor directories, earnings, and profiles freely.
+## What it does
+- browse doctors by specialty and pick an available 30-minute time slot
+- atomic slot locking so two patients can never double-book the same time
+- pay online with Paystack (server-verified) or choose pay-at-visit cash
+- automatic 15-minute checkout hold expiry for abandoned online payments
+- patient accounts with profile photo uploads and 6-digit OTP password reset
+- dedicated doctor portal to track earnings, complete or cancel visits, and update availability
+- dedicated admin dashboard to onboard doctors, monitor all bookings, and toggle doctor availability
+- 1-click read-only Demo Admin and Demo Doctor modes enforced at the API layer (`403 DEMO_READ_ONLY`)
 
-> Demo sessions use a short-lived, server-enforced read-only JWT (`isDemo: true`). All read endpoints (`GET`) work normally, while mutating requests (`POST`/`PUT`/`PATCH`/`DELETE`), file uploads, payment calls, and password resets are blocked at the API layer with `403 DEMO_READ_ONLY`.
->
-> To enable this in any deployment, set `ENABLE_DEMO_ADMIN=true` in the backend environment variables.
+## Stack
+React, Vite, Tailwind, Node, Express, MongoDB, Paystack, Cloudinary, Vitest
 
-## Architecture & Stack
-
-- **`backend/`** — Node.js, Express 5, MongoDB (Mongoose 8), JWT (role-scoped), bcrypt, Multer + Cloudinary, Paystack, Vitest + Supertest
-- **`frontend/`** — React 19, Vite 7, React Router 7, Tailwind CSS 4, Axios (patient booking, profile, Paystack checkout, 6-digit OTP password reset)
-- **`admin/`** — React 19, Vite 7, React Router 7, Tailwind CSS 4, Axios (Admin & Doctor portals)
-
-## Local Setup
-
-Each app is an independent Node project:
-
+## Running it locally
 ```bash
-# Backend
-cd backend
-cp .env.example .env   # fill in your values (set ENABLE_DEMO_ADMIN=true for demo admin mode)
-npm install
-npm run server         # http://localhost:4000
-npm test               # Vitest + Supertest integration tests
-
-# Patient Frontend
-cd frontend
+# 1. Backend
+cd backend && npm install
 cp .env.example .env
-npm install
+npm run server
+
+# 2. Patient frontend
+cd frontend && npm install
+cp .env.example .env
 npm run dev
 
-# Admin & Doctor Portal
-cd admin
+# 3. Admin & Doctor portal
+cd admin && npm install
 cp .env.example .env
-npm install
 npm run dev
 ```
 
-Optional: populate clean demo records into an empty database manually with `cd backend && npm run seed:demo` (never overwrites existing data).
+You will need your own keys in `.env` (set `ENABLE_DEMO_ADMIN=true` in
+`backend/.env` to enable the 1-click read-only demo modes). Check
+`.env.example` in each folder for the full list.
+
+Run backend integration tests with `cd backend && npm test`.
+
+Built by Rex
