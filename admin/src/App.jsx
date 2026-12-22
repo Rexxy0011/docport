@@ -15,8 +15,8 @@ import DoctorAppointment from "./pages/Doctor/DoctorAppointment";
 import DoctorProfile from "./pages/Doctor/DoctorProfile";
 
 const App = () => {
-  const { aToken } = useContext(AdminContext);
-  const { dToken } = useContext(DoctorContext);
+  const { aToken, isDemo } = useContext(AdminContext);
+  const { dToken, isDemoDoctor } = useContext(DoctorContext);
 
   if (!aToken && !dToken) {
     return (
@@ -28,11 +28,26 @@ const App = () => {
   }
 
   const homeRedirect = aToken ? "/admin-dashboard" : "/doctor-dashboard";
+  const isDemoAdminSession = Boolean(aToken && isDemo);
+  const isDemoDoctorSession = Boolean(!aToken && dToken && isDemoDoctor);
 
   return (
     <div className="bg-[#f8f9fd]">
       <Toaster position="top-center" />
       <Navbar />
+      {(isDemoAdminSession || isDemoDoctorSession) && (
+        <div
+          role="status"
+          className="bg-blue-50 border-b border-blue-200 text-blue-900 px-4 sm:px-10 py-2.5 text-xs sm:text-sm flex items-center justify-center gap-2"
+        >
+          <span className="inline-block w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+          <p className="text-center">
+            {isDemoAdminSession
+              ? "Demo Admin Mode (Read-Only) — Explore all dashboards and data freely. Edits, uploads, and deletions are disabled."
+              : "Demo Doctor Mode (Read-Only) — Explore the doctor dashboard, appointments, and profile freely. Edits and status changes are disabled."}
+          </p>
+        </div>
+      )}
 
       <div className="flex items-start">
         <Sidebar />

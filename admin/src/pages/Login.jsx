@@ -10,11 +10,42 @@ const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
 
   const navigate = useNavigate();
 
   const { setDToken } = useContext(DoctorContext);
   const { setAToken } = useContext(AdminContext);
+
+  const handleDemoLogin = async () => {
+    if (demoLoading) return;
+    setDemoLoading(true);
+    try {
+      if (state === "Admin") {
+        const { data } = await adminApi.post("/api/admin/demo-login");
+        if (data.success) {
+          setAToken(data.token, { isDemo: data.admin?.isDemo === true });
+          toast("Signed in as Demo Admin (Read-Only)", { icon: "🔒" });
+          navigate("/admin-dashboard");
+        } else {
+          toast.error(data.message);
+        }
+      } else {
+        const { data } = await doctorApi.post("/api/doctor/demo-login");
+        if (data.success) {
+          setDToken(data.token, { isDemo: data.doctor?.isDemo === true });
+          toast("Signed in as Demo Doctor (Read-Only)", { icon: "🔒" });
+          navigate("/doctor-dashboard");
+        } else {
+          toast.error(data.message);
+        }
+      }
+    } catch (error) {
+      toast.error(apiErrorMessage(error, `Demo ${state} login failed`));
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const onSubmitHandler = async (event) => {
     event.preventDefault();
@@ -26,7 +57,7 @@ const Login = () => {
           password,
         });
         if (data.success) {
-          setAToken(data.token);
+          setAToken(data.token, { isDemo: data.admin?.isDemo === true });
           navigate("/admin-dashboard");
         } else {
           toast.error(data.message);
@@ -37,7 +68,7 @@ const Login = () => {
           password,
         });
         if (data.success) {
-          setDToken(data.token);
+          setDToken(data.token, { isDemo: data.doctor?.isDemo === true });
           navigate("/doctor-dashboard");
         } else {
           toast.error(data.message);
@@ -121,6 +152,22 @@ const Login = () => {
 
         <button className="bg-primary text-white w-full py-2 rounded-md text-base">
           Login
+        </button>
+
+        <div className="flex items-center gap-2 w-full my-0.5">
+          <div className="h-px bg-gray-200 flex-1" />
+          <span className="text-xs text-gray-400">or</span>
+          <div className="h-px bg-gray-200 flex-1" />
+        </div>
+        <button
+          type="button"
+          onClick={handleDemoLogin}
+          disabled={demoLoading}
+          className="w-full py-2 px-4 rounded-md text-sm font-medium border border-[#a2ccda] text-gray-700 bg-[#f0f8fa] hover:bg-[#e1f1f5] transition disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+        >
+          {demoLoading
+            ? `Entering Demo ${state}...`
+            : `Try Demo ${state} (Read-Only)`}
         </button>
 
         {state === "Admin" ? (

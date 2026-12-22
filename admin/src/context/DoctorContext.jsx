@@ -2,12 +2,16 @@ import { createContext, useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   doctorApi,
-  apiErrorMessage,
+  notifyApiError,
+  parseJwtPayload,
   setUnauthorizedHandler,
 } from "../utils/apiClient";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const DoctorContext = createContext();
+
+const readIsDemoFromToken = (token) =>
+  parseJwtPayload(token)?.isDemo === true;
 
 const DoctorContextProvider = (props) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
@@ -15,17 +19,26 @@ const DoctorContextProvider = (props) => {
   const [dToken, setDTokenState] = useState(
     () => localStorage.getItem("dToken") || ""
   );
+  const [isDemoDoctor, setIsDemoDoctor] = useState(() =>
+    readIsDemoFromToken(localStorage.getItem("dToken") || "")
+  );
   const [appointments, setAppointments] = useState([]);
   const [dashData, setDashData] = useState(false);
   const [profileData, setProfileData] = useState(false);
 
-  const setDToken = useCallback((next) => {
+  const setDToken = useCallback((next, options = {}) => {
     if (next) {
       localStorage.setItem("dToken", next);
       setDTokenState(next);
+      setIsDemoDoctor(
+        typeof options.isDemo === "boolean"
+          ? options.isDemo
+          : readIsDemoFromToken(next)
+      );
     } else {
       localStorage.removeItem("dToken");
       setDTokenState("");
+      setIsDemoDoctor(false);
     }
   }, []);
 
@@ -33,8 +46,29 @@ const DoctorContextProvider = (props) => {
     setUnauthorizedHandler("dToken", () => {
       localStorage.removeItem("dToken");
       setDTokenState("");
+      setIsDemoDoctor(false);
     });
   }, []);
+
+  useEffect(() => {
+    if (!dToken) return;
+    let active = true;
+
+    doctorApi
+      .get("/api/doctor/session")
+      .then(({ data }) => {
+        if (active && data?.success) {
+          setIsDemoDoctor(data.doctor?.isDemo === true);
+        }
+      })
+      .catch(() => {
+        // 401 responses are already cleared by the axios interceptor.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [dToken]);
 
   const getAppointments = useCallback(async () => {
     if (!localStorage.getItem("dToken")) return;
@@ -46,7 +80,7 @@ const DoctorContextProvider = (props) => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
@@ -64,7 +98,7 @@ const DoctorContextProvider = (props) => {
           toast.error(data.message);
         }
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error, toast);
       }
     },
     [getAppointments]
@@ -84,7 +118,7 @@ const DoctorContextProvider = (props) => {
           toast.error(data.message);
         }
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error, toast);
       }
     },
     [getAppointments]
@@ -99,7 +133,7 @@ const DoctorContextProvider = (props) => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
@@ -110,7 +144,7 @@ const DoctorContextProvider = (props) => {
         setProfileData(data.profileData);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
@@ -118,6 +152,7 @@ const DoctorContextProvider = (props) => {
     backendUrl,
     dToken,
     setDToken,
+    isDemoDoctor,
     appointments,
     getAppointments,
     completeAppointment,

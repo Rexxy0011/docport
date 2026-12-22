@@ -1,9 +1,11 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { assets } from "../../assets/assets";
 import { toast } from "react-hot-toast";
-import { adminApi, apiErrorMessage } from "../../utils/apiClient";
+import { AdminContext } from "../../context/AdminContext";
+import { adminApi, notifyApiError } from "../../utils/apiClient";
 
 const AddDoctor = () => {
+  const { isDemo } = useContext(AdminContext);
   const [docImg, setDocImg] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,13 +23,15 @@ const AddDoctor = () => {
     event.preventDefault();
 
     try {
-      if (!docImg) {
+      if (!docImg && !isDemo) {
         return toast.error("Image not selected");
       }
 
       const formData = new FormData();
 
-      formData.append("image", docImg);
+      if (docImg) {
+        formData.append("image", docImg);
+      }
       formData.append("name", name);
       formData.append("email", email);
       formData.append("password", password);
@@ -61,7 +65,7 @@ const AddDoctor = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   };
 

@@ -2,12 +2,16 @@ import { createContext, useCallback, useEffect, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   adminApi,
-  apiErrorMessage,
+  notifyApiError,
+  parseJwtPayload,
   setUnauthorizedHandler,
 } from "../utils/apiClient";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AdminContext = createContext();
+
+const readIsDemoFromToken = (token) =>
+  parseJwtPayload(token)?.isDemo === true;
 
 const AdminContextProvider = (props) => {
   const backendUrl = import.meta.env.VITE_BACKEND_URL;
@@ -15,17 +19,26 @@ const AdminContextProvider = (props) => {
   const [aToken, setATokenState] = useState(
     () => localStorage.getItem("aToken") || ""
   );
+  const [isDemo, setIsDemo] = useState(() =>
+    readIsDemoFromToken(localStorage.getItem("aToken") || "")
+  );
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [dashData, setDashData] = useState(false);
 
-  const setAToken = useCallback((next) => {
+  const setAToken = useCallback((next, options = {}) => {
     if (next) {
       localStorage.setItem("aToken", next);
       setATokenState(next);
+      setIsDemo(
+        typeof options.isDemo === "boolean"
+          ? options.isDemo
+          : readIsDemoFromToken(next)
+      );
     } else {
       localStorage.removeItem("aToken");
       setATokenState("");
+      setIsDemo(false);
     }
   }, []);
 
@@ -33,19 +46,40 @@ const AdminContextProvider = (props) => {
     setUnauthorizedHandler("aToken", () => {
       localStorage.removeItem("aToken");
       setATokenState("");
+      setIsDemo(false);
     });
   }, []);
 
+  useEffect(() => {
+    if (!aToken) return;
+    let active = true;
+
+    adminApi
+      .get("/api/admin/session")
+      .then(({ data }) => {
+        if (active && data?.success) {
+          setIsDemo(data.admin?.isDemo === true);
+        }
+      })
+      .catch(() => {
+        // 401 responses are already cleared by the axios interceptor.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [aToken]);
+
   const getAllDoctors = useCallback(async () => {
     try {
-      const { data } = await adminApi.post("/api/admin/all-Doctors", {});
+      const { data } = await adminApi.get("/api/admin/all-doctors");
       if (data.success) {
         setDoctors(data.doctors);
       } else {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
@@ -63,7 +97,7 @@ const AdminContextProvider = (props) => {
           toast.error(data.message);
         }
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error, toast);
       }
     },
     [getAllDoctors]
@@ -71,14 +105,14 @@ const AdminContextProvider = (props) => {
 
   const getAllAppointments = useCallback(async () => {
     try {
-      const { data } = await adminApi.post("/api/admin/appointments", {});
+      const { data } = await adminApi.get("/api/admin/appointments");
       if (data.success) {
         setAppointments(data.appointments);
       } else {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
@@ -95,7 +129,7 @@ const AdminContextProvider = (props) => {
           toast.error(data.message);
         }
       } catch (error) {
-        toast.error(apiErrorMessage(error));
+        notifyApiError(error, toast);
       }
     },
     [getAllAppointments]
@@ -110,13 +144,14 @@ const AdminContextProvider = (props) => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
     }
   }, []);
 
   const value = {
     aToken,
     setAToken,
+    isDemo,
     backendUrl,
     doctors,
     getAllDoctors,

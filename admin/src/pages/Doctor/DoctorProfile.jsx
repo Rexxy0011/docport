@@ -2,7 +2,11 @@ import React, { useContext, useEffect, useState } from "react";
 import { DoctorContext } from "../../context/DoctorContext";
 import { AppContext } from "../../context/AppContext";
 import { toast } from "react-hot-toast";
-import { doctorApi, apiErrorMessage } from "../../utils/apiClient";
+import {
+  doctorApi,
+  isDemoReadOnlyError,
+  notifyApiError,
+} from "../../utils/apiClient";
 
 const DoctorProfile = () => {
   const { dToken, profileData, getProfileData, setProfileData } =
@@ -31,7 +35,11 @@ const DoctorProfile = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(apiErrorMessage(error));
+      notifyApiError(error, toast);
+      if (isDemoReadOnlyError(error)) {
+        setIsEdit(false);
+        getProfileData();
+      }
     }
   };
 
